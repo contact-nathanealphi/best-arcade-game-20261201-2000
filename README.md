@@ -4,77 +4,59 @@
 [![rank](https://make.fun/badge/best-arcade-game-20261201-2000/contact-nathanealphi/best-arcade-game-20261201-2000/rank.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 [![reward](https://make.fun/badge/best-arcade-game-20261201-2000/contact-nathanealphi/best-arcade-game-20261201-2000/reward.svg)](https://make.fun/bounty/best-arcade-game-20261201-2000)
 
-A neon twin-stick arena arcade game. You are a mechanical flower-drone
-guarding a cosmic garden; geometric void pests pour in wave after wave, and
-every fifth wave brings **THE HOLLOW MOTHER**, a spiked boss that weaves
-spiral bullet curtains. Chain kills to raise the combo multiplier, grab
-powerups (spread shot, shield, void bomb, extra life), and dash through
-danger — three lives, escalating waves, one score to beat.
+A neon twin-stick arena game about a flower-drone defending a cosmic
+garden. Geometric pests swarm in waves; every fifth wave **THE HOLLOW
+MOTHER** blooms - a spiked boss with radial petal bursts, summoned
+children and, once hurt past half, a rotating spiral curtain.
+
+The scoring pays for nerve: kills at close range count double, and
+grazing an enemy bullet feeds the combo meter, so the safest line is
+never the richest one. Chain kills to raise the multiplier, snatch the
+powerup chips a kill drops, and dash through the gaps.
 
 Built for the make.fun [best arcade game bounty](https://make.fun/bounty/best-arcade-game-20261201-2000).
 
-## Play
+## How to play
 
-Open `game/index.html` in a desktop browser (or serve `game/` with any
-static server). No build step, no network requests, no assets — every sprite
-is canvas geometry and every sound is synthesized with WebAudio.
+Open `game/index.html` in a desktop browser, or serve the `game/`
+folder with any static file server. There is no build step and the
+game makes no network requests: every sprite is canvas geometry and
+every sound is synthesized with WebAudio.
 
-| Input | Action |
-| --- | --- |
-| WASD / arrow keys | move |
-| Mouse | aim |
-| Click / Space | fire |
-| Shift | dash (briefly untouchable) |
-| P | pause |
-| R | restart after game over |
-| M | mute |
+- **WASD / arrow keys** - fly
+- **Mouse** - aim
+- **Hold mouse button or Space** - fire
+- **Shift, E or right mouse button** - dash (briefly untouchable)
+- **P / Esc** - pause, **M** - mute, **R** - instant restart after game over
 
-## The pests
+## The waves
 
-- **Chaser** — a magenta triangle that hunts you down.
-- **Splitter** — an orange hexagon that bursts into three minis.
-- **Weaver** — a violet diamond that zigzags in.
-- **Shooter** — a red square that keeps its distance and fires aimed shots.
-- **THE HOLLOW MOTHER** — the wave-5 boss: spiral curtains, aimed volleys,
-  and a steady trickle of minions.
+- **Drifter** (100) - chases you down.
+- **Weaver** (150) - sways on a sine path; lead your shots.
+- **Splitter** (250) - bursts into two fast mites when killed.
+- **Lancer** (300) - flashes, then dashes in a straight line.
+- **THE HOLLOW MOTHER** (5000) - the wave-5, 10, 15... boss.
 
-Scoring pays for risk: kills inside a 3-second window grow a combo
-multiplier up to x8, and every wave cleared pays a bonus.
+Powerup chips: **S** spread shot, **R** rapid fire, **A** aegis shield
+(blocks one hit), **+** extra life. You start with three hulls; a hit
+costs one and resets the combo, and the game ends at zero - the final
+score, wave reached and best combo are shown on the game-over screen.
 
-## Source layout
+## Layout
 
-```
-game/index.html        page shell (canvas + module entry)
-game/src/config.js     tuning constants and palette
-game/src/random.js     seeded RNG (mulberry32) and math helpers
-game/src/input.js      keyboard/mouse folded into one control object
-game/src/audio.js      WebAudio synth sound bank (no audio files)
-game/src/entities.js   factories for player, pests, bullets, powerups
-game/src/particles.js  particle pool, shockwave rings, floating score text
-game/src/waves.js      wave compositions and the spawn director
-game/src/world.js      game state, fixed-step update, collisions, scoring
-game/src/render.js     starfield garden, sprites, screen shake
-game/src/hud.js        score/lives/wave HUD, banners, title & game-over
-game/src/shots.js      staged deterministic screenshot scenes (?shot=)
-game/src/main.js       boot, state keys, the 60 Hz loop
-main.ts                hand-in program: copies game/ + screenshots/, writes dossier.json
-tools/shots.mjs        headless-Chromium screenshot capture + play smoke test
-```
+- `game/` - the static game: `index.html`, `style.css`, and one-job
+  modules under `game/src/` (input, audio, enemies, boss, waves, HUD,
+  renderer, session rules, staged screenshot scenes).
+- `main.ts` - hands the entry in: copies `game/` and `screenshots/`
+  to the output and writes `dossier.json` with `buildDossier` from
+  `vendor/makefun-game.ts`.
+- `tools/shots.mjs` - renders the four entry screenshots from the
+  game's own staged scenes (`?scene=cover|boss|start|gameover`).
 
-## Hand-in
+Run the hand-in locally with:
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-writes `out/game/`, `out/screenshots/` and `out/dossier.json`.
-
-Screenshots are real renders of the game's own staged scenes:
-
-```sh
-node tools/shots.mjs
-```
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT licensed; see `LICENSE`.
