@@ -4,7 +4,7 @@
 // has its own silhouette and colour so the nearest threat reads at a
 // glance, and a white flash marks the exact frame a hit lands.
 
-import { ARENA, ENEMY_HITPOINTS, ENEMY_RADII, ENEMY_SCORES, PALETTE, clamp } from './settings.js';
+import { ARENA, ENEMY_HITPOINTS, ENEMY_RADII, ENEMY_SCORES, PALETTE, bodyGradient, clamp, shade, withAlpha } from './settings.js';
 
 const KIND_COLORS = {
   drifter: PALETTE.magenta,
@@ -132,100 +132,269 @@ export class EnemyFleet {
     for (const enemy of this.enemies) this.drawOne(ctx, enemy, now);
   }
 
+  // Every hull is painted the same way: a ground shadow, a soft glow,
+  // a gradient-filled body with a dark rim, then kind-specific surface
+  // detail. The white hit-flash swaps the body fill for paper white so
+  // the impact frame still pops.
   drawOne(ctx, enemy, now) {
-    const color = enemy.flash > 0.4 ? PALETTE.paper : KIND_COLORS[enemy.kind];
+    const base = KIND_COLORS[enemy.kind];
+    const flashing = enemy.flash > 0.4;
     ctx.save();
     ctx.translate(enemy.x, enemy.y);
 
-    // Soft halo keeps each threat readable against the dark arena.
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = KIND_COLORS[enemy.kind];
+    ctx.fillStyle = 'rgba(2,1,8,0.4)';
     ctx.beginPath();
-    ctx.arc(0, 0, enemy.radius + 9, 0, Math.PI * 2);
+    ctx.ellipse(2.5, enemy.radius * 0.55, enemy.radius * 0.95, enemy.radius * 0.34, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 1;
+
+    const glow = ctx.createRadialGradient(0, 0, enemy.radius * 0.4, 0, 0, enemy.radius + 13);
+    glow.addColorStop(0, withAlpha(base, 0.20));
+    glow.addColorStop(1, withAlpha(base, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, enemy.radius + 13, 0, Math.PI * 2);
+    ctx.fill();
 
     const facing = Math.atan2(enemy.vy, enemy.vx);
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = 3.2;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (enemy.kind === 'drifter') this.drawDrifter(ctx, enemy, base, flashing, facing, now);
+    else if (enemy.kind === 'weaver') this.drawWeaver(ctx, enemy, base, flashing, now);
+    else if (enemy.kind === 'splitter') this.drawSplitter(ctx, enemy, base, flashing, now);
+    else if (enemy.kind === 'lancer') this.drawLancer(ctx, enemy, base, flashing, facing, now);
+    else this.drawMite(ctx, enemy, base, flashing, facing);
 
-    if (enemy.kind === 'drifter') {
-      ctx.rotate(facing);
-      ctx.beginPath();
-      ctx.moveTo(enemy.radius, 0);
-      ctx.lineTo(-enemy.radius * 0.8, -enemy.radius * 0.75);
-      ctx.lineTo(-enemy.radius * 0.8, enemy.radius * 0.75);
-      ctx.closePath();
-      ctx.stroke();
-    } else if (enemy.kind === 'weaver') {
-      ctx.rotate(now * 2 + enemy.phase);
-      ctx.beginPath();
-      ctx.moveTo(0, -enemy.radius);
-      ctx.lineTo(enemy.radius * 0.75, 0);
-      ctx.lineTo(0, enemy.radius);
-      ctx.lineTo(-enemy.radius * 0.75, 0);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-6, 0);
-      ctx.lineTo(6, 0);
-      ctx.moveTo(0, -6);
-      ctx.lineTo(0, 6);
-      ctx.stroke();
-    } else if (enemy.kind === 'splitter') {
-      ctx.rotate(now * 0.7 + enemy.phase);
-      ctx.beginPath();
-      for (let i = 0; i < 5; i += 1) {
-        const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
-        const px = Math.cos(angle) * enemy.radius;
-        const py = Math.sin(angle) * enemy.radius;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(-6, 2, 3, 0, Math.PI * 2);
-      ctx.arc(6, 2, 3, 0, Math.PI * 2);
-      ctx.arc(0, -7, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (enemy.kind === 'lancer') {
-      const telegraphing = enemy.state === 'telegraph';
-      if (telegraphing) {
-        ctx.save();
-        ctx.rotate(enemy.dashAngle);
-        ctx.globalAlpha = 0.3 + Math.sin(now * 30) * 0.12;
-        ctx.fillStyle = PALETTE.rose;
-        ctx.fillRect(enemy.radius + 4, -1.5, 105, 3);
-        ctx.restore();
-        ctx.strokeStyle = PALETTE.paper;
-      }
-      ctx.rotate(enemy.state === 'approach' ? facing : enemy.dashAngle);
-      ctx.strokeRect(-enemy.radius * 0.8, -enemy.radius * 0.8, enemy.radius * 1.6, enemy.radius * 1.6);
-      ctx.beginPath();
-      ctx.moveTo(enemy.radius * 0.8, 0);
-      ctx.lineTo(enemy.radius + 7, 0);
-      ctx.stroke();
-    } else {
-      ctx.rotate(facing);
-      ctx.beginPath();
-      ctx.moveTo(enemy.radius, 0);
-      ctx.lineTo(-enemy.radius, -enemy.radius * 0.7);
-      ctx.lineTo(-enemy.radius * 0.4, 0);
-      ctx.lineTo(-enemy.radius, enemy.radius * 0.7);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    if (enemy.maxHp > 1 && enemy.hp < enemy.maxHp) {
-      ctx.rotate(-(enemy.kind === 'weaver' ? now * 2 + enemy.phase : facing));
-      ctx.fillStyle = 'rgba(5,3,13,0.8)';
-      ctx.fillRect(-enemy.radius, -enemy.radius - 13, enemy.radius * 2, 5);
-      ctx.fillStyle = PALETTE.amber;
-      ctx.fillRect(-enemy.radius, -enemy.radius - 13, enemy.radius * 2 * (enemy.hp / enemy.maxHp), 5);
-    }
+    if (enemy.maxHp > 1 && enemy.hp < enemy.maxHp) this.drawHealthPips(ctx, enemy);
     ctx.restore();
+  }
+
+  hullFill(ctx, base, flashing, radius) {
+    return flashing ? PALETTE.paper : bodyGradient(ctx, base, radius);
+  }
+
+  // Drifter: an armoured dart - swept wings, a spine ridge and a
+  // single hunting eye that tracks its heading.
+  drawDrifter(ctx, enemy, base, flashing, facing, now) {
+    const r = enemy.radius;
+    ctx.rotate(facing);
+    ctx.fillStyle = this.hullFill(ctx, base, flashing, r);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r + 3, 0);
+    ctx.quadraticCurveTo(r * 0.1, -r * 0.62, -r * 0.85, -r * 0.95);
+    ctx.lineTo(-r * 0.45, -r * 0.28);
+    ctx.lineTo(-r * 0.45, r * 0.28);
+    ctx.lineTo(-r * 0.85, r * 0.95);
+    ctx.quadraticCurveTo(r * 0.1, r * 0.62, r + 3, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(PALETTE.paper, 0.5);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.75, 0);
+    ctx.lineTo(-r * 0.4, 0);
+    ctx.stroke();
+    const eye = ctx.createRadialGradient(r * 0.3, -1.5, 0.5, r * 0.32, 0, 5);
+    eye.addColorStop(0, PALETTE.paper);
+    eye.addColorStop(0.55, PALETTE.gold);
+    eye.addColorStop(1, shade(PALETTE.amber, -0.3));
+    ctx.fillStyle = eye;
+    ctx.beginPath();
+    ctx.arc(r * 0.32, 0, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = withAlpha(PALETTE.paper, 0.35 + Math.sin(now * 9 + enemy.phase) * 0.15);
+    ctx.beginPath();
+    ctx.arc(-r * 0.62, -r * 0.55, 1.8, 0, Math.PI * 2);
+    ctx.arc(-r * 0.62, r * 0.55, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Weaver: a cut crystal diamond with facet seams and a violet core
+  // that pulses as it sways.
+  drawWeaver(ctx, enemy, base, flashing, now) {
+    const r = enemy.radius;
+    ctx.rotate(now * 2 + enemy.phase);
+    ctx.fillStyle = this.hullFill(ctx, base, flashing, r);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -r - 2);
+    ctx.lineTo(r * 0.78, 0);
+    ctx.lineTo(0, r + 2);
+    ctx.lineTo(-r * 0.78, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(PALETTE.paper, 0.45);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(0, -r - 2);
+    ctx.lineTo(0, r + 2);
+    ctx.moveTo(-r * 0.78, 0);
+    ctx.lineTo(r * 0.78, 0);
+    ctx.moveTo(0, -r * 0.55);
+    ctx.lineTo(r * 0.42, 0);
+    ctx.lineTo(0, r * 0.55);
+    ctx.lineTo(-r * 0.42, 0);
+    ctx.closePath();
+    ctx.stroke();
+    const pulse = 0.85 + Math.sin(now * 6 + enemy.phase) * 0.15;
+    const core = ctx.createRadialGradient(0, -1.5, 0.5, 0, 0, 6.5 * pulse);
+    core.addColorStop(0, PALETTE.paper);
+    core.addColorStop(0.5, PALETTE.lavender);
+    core.addColorStop(1, shade(base, -0.2));
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.6 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Splitter: a riveted amber pentagon carrying three glowing seeds -
+  // the mites it will burst into, visible before it dies.
+  drawSplitter(ctx, enemy, base, flashing, now) {
+    const r = enemy.radius;
+    ctx.rotate(now * 0.7 + enemy.phase);
+    ctx.fillStyle = this.hullFill(ctx, base, flashing, r);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      const px = Math.cos(angle) * r;
+      const py = Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(shade(base, -0.5), 0.8);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      ctx.moveTo(Math.cos(angle) * r * 0.98, Math.sin(angle) * r * 0.98);
+      ctx.lineTo(Math.cos(angle) * r * 0.55, Math.sin(angle) * r * 0.55);
+    }
+    ctx.stroke();
+    const seeds = [[-8, 4], [8, 4], [0, -9]];
+    for (const [sx, sy] of seeds) {
+      const seed = ctx.createRadialGradient(sx - 1, sy - 1.5, 0.5, sx, sy, 5.5);
+      seed.addColorStop(0, PALETTE.paper);
+      seed.addColorStop(0.5, PALETTE.gold);
+      seed.addColorStop(1, shade(PALETTE.amber, -0.35));
+      ctx.fillStyle = seed;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = shade(base, -0.45);
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i * Math.PI * 2) / 5 - Math.PI / 2 + Math.PI / 5;
+      ctx.beginPath();
+      ctx.arc(Math.cos(angle) * r * 0.78, Math.sin(angle) * r * 0.78, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Lancer: a rose hull block with corner bolts and a lance barrel.
+  // While telegraphing it throws a striped warning beam with a
+  // chevron tip so the coming dash lane is unmistakable.
+  drawLancer(ctx, enemy, base, flashing, facing, now) {
+    const r = enemy.radius;
+    if (enemy.state === 'telegraph') {
+      ctx.save();
+      ctx.rotate(enemy.dashAngle);
+      const beam = ctx.createLinearGradient(r, 0, r + 108, 0);
+      beam.addColorStop(0, withAlpha(PALETTE.paper, 0.75));
+      beam.addColorStop(0.25, withAlpha(PALETTE.rose, 0.5));
+      beam.addColorStop(1, withAlpha(PALETTE.rose, 0.05));
+      ctx.fillStyle = beam;
+      ctx.fillRect(r + 4, -3.5, 108, 7);
+      ctx.fillStyle = withAlpha(PALETTE.paper, 0.5 + Math.sin(now * 24) * 0.25);
+      for (const offset of [26, 52, 78]) {
+        ctx.beginPath();
+        ctx.moveTo(r + offset, -6);
+        ctx.lineTo(r + offset + 8, 0);
+        ctx.lineTo(r + offset, 6);
+        ctx.lineTo(r + offset + 3, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.rotate(enemy.state === 'approach' ? facing : enemy.dashAngle);
+    const half = r * 0.82;
+    ctx.fillStyle = enemy.state === 'telegraph' ? PALETTE.paper : this.hullFill(ctx, base, flashing, r);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(-half, -half, half * 2, half * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(PALETTE.paper, 0.45);
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(-half * 0.62, -half * 0.62, half * 1.24, half * 1.24);
+    ctx.fillStyle = shade(base, -0.45);
+    for (const [bx, by] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath();
+      ctx.arc(bx * half * 0.78, by * half * 0.78, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = bodyGradient(ctx, PALETTE.rose, 6);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(half, -4);
+    ctx.lineTo(r + 9, 0);
+    ctx.lineTo(half, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    const eye = ctx.createRadialGradient(-1, -1.5, 0.5, 0, 0, 5);
+    eye.addColorStop(0, PALETTE.paper);
+    eye.addColorStop(0.55, PALETTE.rose);
+    eye.addColorStop(1, shade(base, -0.3));
+    ctx.fillStyle = eye;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Mite: a tiny filled splinter with a bright heart.
+  drawMite(ctx, enemy, base, flashing, facing) {
+    const r = enemy.radius;
+    ctx.rotate(facing);
+    ctx.fillStyle = this.hullFill(ctx, base, flashing, r);
+    ctx.strokeStyle = shade(base, -0.55);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(r + 2, 0);
+    ctx.lineTo(-r, -r * 0.72);
+    ctx.lineTo(-r * 0.35, 0);
+    ctx.lineTo(-r, r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.paper;
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Damage pips above multi-hit hulls: one segment per hitpoint, lit
+  // amber while it lasts, dim once spent.
+  drawHealthPips(ctx, enemy) {
+    const width = enemy.radius * 2;
+    const segment = width / enemy.maxHp;
+    const y = -enemy.radius - 14;
+    ctx.fillStyle = 'rgba(5,3,13,0.8)';
+    ctx.fillRect(-enemy.radius - 1, y - 1, width + 2, 6);
+    for (let i = 0; i < enemy.maxHp; i += 1) {
+      ctx.fillStyle = i < enemy.hp ? PALETTE.amber : 'rgba(139,127,184,0.35)';
+      ctx.fillRect(-enemy.radius + i * segment + 0.5, y, segment - 1, 4);
+    }
   }
 }

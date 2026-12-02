@@ -3,7 +3,7 @@
 // rare LIFE adds a hull. Chips drift toward the ship when it comes
 // close, so collecting one is a small risk taken on purpose.
 
-import { PALETTE, TUNING, clamp } from './settings.js';
+import { PALETTE, TUNING, bodyGradient, clamp, shade, withAlpha } from './settings.js';
 
 export const POWERUP_KINDS = {
   spread: { letter: 'S', label: 'SPREAD', color: PALETTE.amber },
@@ -58,6 +58,9 @@ export class PowerupDrops {
     this.drops = this.drops.filter((drop) => !drop.collected && drop.age < drop.life);
   }
 
+  // Each chip is a glowing diamond token: a pulsing halo, a shaded
+  // face with corner ticks, and the kind's letter struck in bold with
+  // a dark drop shadow so it reads over any background.
   draw(ctx, now) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -68,16 +71,49 @@ export class PowerupDrops {
       ctx.save();
       ctx.translate(drop.x, drop.y + bob);
       ctx.globalAlpha = blink ? 0.3 : 1;
+
+      const pulse = 1 + Math.sin(now * 5 + drop.x * 0.05) * 0.08;
+      const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 26 * pulse);
+      halo.addColorStop(0, withAlpha(meta.color, 0.28));
+      halo.addColorStop(1, withAlpha(meta.color, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(2,1,8,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(1.5, 12, 13, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = 'rgba(5,3,13,0.85)';
-      ctx.strokeStyle = meta.color;
-      ctx.lineWidth = 2.6;
       const half = drop.radius * 0.82;
-      ctx.fillRect(-half, -half, half * 2, half * 2);
-      ctx.strokeRect(-half, -half, half * 2, half * 2);
-      ctx.rotate(-Math.PI / 4);
+      ctx.fillStyle = bodyGradient(ctx, shade(meta.color, -0.55), half);
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.rect(-half, -half, half * 2, half * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha(PALETTE.paper, 0.5);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-half * 0.68, -half * 0.68, half * 1.36, half * 1.36);
       ctx.fillStyle = meta.color;
-      ctx.font = '800 17px "Segoe UI", Arial, sans-serif';
+      const tick = half * 0.92;
+      for (const [tx, ty] of [[-tick, -tick], [tick, -tick], [-tick, tick], [tick, tick]]) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.rotate(-Math.PI / 4);
+      ctx.font = '900 18px "Segoe UI", Arial, sans-serif';
+      ctx.fillStyle = 'rgba(2,1,8,0.6)';
+      ctx.fillText(meta.letter, 1.5, 2.5);
+      ctx.fillStyle = PALETTE.paper;
+      ctx.fillText(meta.letter, 0, 1);
+      ctx.fillStyle = meta.color;
+      ctx.globalAlpha = blink ? 0.3 : 0.9;
       ctx.fillText(meta.letter, 0, 1);
       ctx.restore();
     }

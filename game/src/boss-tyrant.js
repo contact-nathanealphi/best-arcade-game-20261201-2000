@@ -4,7 +4,7 @@
 // Her name and health bar are drawn by the HUD so the fight reads as a
 // boss fight in a single screenshot.
 
-import { ARENA, ENEMY_RADII, PALETTE, clamp } from './settings.js';
+import { ARENA, ENEMY_RADII, PALETTE, bodyGradient, clamp, shade, withAlpha } from './settings.js';
 
 export const BOSS_NAME = 'THE HOLLOW MOTHER';
 
@@ -116,56 +116,130 @@ export class BossTyrant {
     return true;
   }
 
+  // The Mother is drawn as three nested blooms: a ring of fourteen
+  // filled petals turning one way, a counter-turning ring of eight
+  // amber petals, then a hexagonal armour plate around a pulsing gold
+  // heart with three sparks orbiting it. Below half health her petals
+  // deepen toward rose and the heart beats faster.
   draw(ctx, now) {
     if (!this.active) return;
+    const flashing = this.flash > 0.4;
+    const enraged = this.enraged();
     ctx.save();
     ctx.translate(this.x, this.y);
 
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = PALETTE.magenta;
+    ctx.fillStyle = 'rgba(2,1,8,0.45)';
     ctx.beginPath();
-    ctx.arc(0, 0, this.radius + 26, 0, Math.PI * 2);
+    ctx.ellipse(5, this.radius * 0.62, this.radius * 0.95, this.radius * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 1;
 
-    const petalColor = this.flash > 0.4 ? PALETTE.paper : PALETTE.magenta;
-    ctx.strokeStyle = petalColor;
-    ctx.lineWidth = 3.4;
-    ctx.lineJoin = 'round';
-    ctx.rotate(this.spin);
+    const aura = ctx.createRadialGradient(0, 0, this.radius * 0.3, 0, 0, this.radius + 34);
+    aura.addColorStop(0, withAlpha(PALETTE.magenta, 0.22));
+    aura.addColorStop(0.6, withAlpha(PALETTE.magenta, 0.08));
+    aura.addColorStop(1, withAlpha(PALETTE.magenta, 0));
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    const teeth = 14;
-    for (let i = 0; i <= teeth * 2; i += 1) {
-      const angle = (i * Math.PI) / teeth;
-      const r = i % 2 === 0 ? this.radius : this.radius * 0.68;
-      const px = Math.cos(angle) * r;
-      const py = Math.sin(angle) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
-    ctx.rotate(-this.spin * 1.7);
-    ctx.strokeStyle = this.flash > 0.4 ? PALETTE.paper : PALETTE.amber;
+    ctx.arc(0, 0, this.radius + 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    const outerBase = flashing ? PALETTE.paper : (enraged ? PALETTE.rose : PALETTE.magenta);
+    this.drawPetalRing(ctx, 14, this.radius, this.spin, outerBase, flashing);
+    const innerBase = flashing ? PALETTE.paper : PALETTE.amber;
+    this.drawPetalRing(ctx, 8, this.radius * 0.62, -this.spin * 1.7, innerBase, flashing);
+
+    // Hexagonal armour plate.
+    ctx.save();
+    ctx.rotate(this.spin * 0.4);
+    ctx.fillStyle = flashing ? PALETTE.paper : bodyGradient(ctx, PALETTE.violet, this.radius * 0.44);
+    ctx.strokeStyle = shade(PALETTE.violet, -0.5);
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     for (let i = 0; i < 6; i += 1) {
       const angle = (i * Math.PI * 2) / 6 - Math.PI / 2;
-      const px = Math.cos(angle) * this.radius * 0.52;
-      const py = Math.sin(angle) * this.radius * 0.52;
+      const px = Math.cos(angle) * this.radius * 0.44;
+      const py = Math.sin(angle) * this.radius * 0.44;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(PALETTE.paper, 0.4);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (i * Math.PI * 2) / 6 - Math.PI / 2;
+      const px = Math.cos(angle) * this.radius * 0.33;
+      const py = Math.sin(angle) * this.radius * 0.33;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.closePath();
     ctx.stroke();
+    ctx.restore();
 
-    const pulse = 1 + Math.sin(now * 5) * 0.08;
-    ctx.fillStyle = PALETTE.gold;
+    // The heart: a radial gold orb, beating, with orbiting sparks.
+    const beat = enraged ? 7.5 : 5;
+    const pulse = 1 + Math.sin(now * beat) * 0.09;
+    const heart = ctx.createRadialGradient(-5, -6, 2, 0, 0, 19 * pulse);
+    heart.addColorStop(0, PALETTE.paper);
+    heart.addColorStop(0.35, PALETTE.gold);
+    heart.addColorStop(0.72, PALETTE.amber);
+    heart.addColorStop(1, shade(PALETTE.amber, -0.4));
+    ctx.fillStyle = heart;
+    ctx.strokeStyle = shade(PALETTE.amber, -0.55);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 17 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 18 * pulse, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = PALETTE.paper;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.beginPath();
-    ctx.arc(0, 0, 8 * pulse, 0, Math.PI * 2);
+    ctx.arc(-6, -6.5, 3.4, 0, Math.PI * 2);
     ctx.fill();
+    for (let i = 0; i < 3; i += 1) {
+      const angle = now * 2.4 + (i * Math.PI * 2) / 3;
+      const orbit = 27 * pulse;
+      ctx.fillStyle = withAlpha(PALETTE.gold, 0.85);
+      ctx.beginPath();
+      ctx.arc(Math.cos(angle) * orbit, Math.sin(angle) * orbit, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // One ring of teardrop petals, each shaded crown-to-tip with a pale
+  // centre vein, all sharing the ring's rotation.
+  drawPetalRing(ctx, count, radius, rotation, base, flashing) {
+    ctx.save();
+    ctx.rotate(rotation);
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i * Math.PI * 2) / count;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.translate(radius * 0.52, 0);
+      const length = radius * 0.52;
+      const width = radius * 0.21;
+      ctx.fillStyle = flashing ? PALETTE.paper : bodyGradient(ctx, base, length);
+      ctx.strokeStyle = shade(base, -0.5);
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-length * 0.55, 0);
+      ctx.quadraticCurveTo(0, -width, length, 0);
+      ctx.quadraticCurveTo(0, width, -length * 0.55, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha(PALETTE.paper, 0.45);
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-length * 0.35, 0);
+      ctx.quadraticCurveTo(length * 0.3, -width * 0.12, length * 0.8, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
   }
 }

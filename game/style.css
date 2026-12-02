@@ -3,7 +3,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: #05030d;
+  background: radial-gradient(120% 90% at 50% 40%, #140a33 0%, #05030d 62%);
   height: 100%;
 }
 
@@ -21,7 +21,11 @@ body {
   width: auto;
   height: auto;
   background: #070414;
-  box-shadow: 0 0 60px rgba(124, 58, 237, 0.35);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgba(124, 58, 237, 0.45),
+    0 0 70px rgba(124, 58, 237, 0.4),
+    0 0 140px rgba(255, 46, 136, 0.16);
   cursor: crosshair;
 }
 

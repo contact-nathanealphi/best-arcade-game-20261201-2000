@@ -2,7 +2,7 @@
 // with a bright core and an aim nose. It owns movement, the dash, the
 // fire cadence and the shield; the session owns what its bullets hit.
 
-import { ARENA, PALETTE, TUNING, clamp } from './settings.js';
+import { ARENA, PALETTE, TUNING, bodyGradient, clamp, shade, withAlpha } from './settings.js';
 
 export class PlayerShip {
   constructor() {
@@ -124,43 +124,137 @@ export class PlayerShip {
     ctx.translate(this.x, this.y);
     ctx.globalAlpha = blink ? 0.35 : 1;
 
-    if (this.shielded) {
-      ctx.strokeStyle = PALETTE.cyan;
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = 0.75 + Math.sin(now * 6) * 0.2;
+    // Ground shadow: a soft dark ellipse slightly below the hull sells
+    // the ship floating above the arena floor.
+    ctx.fillStyle = 'rgba(2,1,8,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(3, 9, 21, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bloom halo: two translucent rings breathing around the petals.
+    const breathe = 1 + Math.sin(now * 3.2) * 0.05;
+    ctx.fillStyle = withAlpha(PALETTE.magenta, 0.10);
+    ctx.beginPath();
+    ctx.arc(0, 0, 31 * breathe, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = withAlpha(PALETTE.rose, 0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, 24 * breathe, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (this.shielded) this.drawShield(ctx, now);
+
+    // Engine bloom opposite the aim: a flickering petal-flame whose
+    // length follows the ship's speed, longest mid-dash.
+    const speed = Math.hypot(this.vx, this.vy);
+    if (speed > 30) {
+      const flame = (this.isDashing() ? 30 : 12 + speed * 0.03) * (0.85 + Math.sin(now * 31) * 0.15);
+      ctx.save();
+      ctx.rotate(this.aimAngle + Math.PI);
+      const flameGradient = ctx.createLinearGradient(8, 0, 8 + flame, 0);
+      flameGradient.addColorStop(0, withAlpha(PALETTE.paper, 0.9));
+      flameGradient.addColorStop(0.35, withAlpha(PALETTE.cyan, 0.75));
+      flameGradient.addColorStop(1, withAlpha(PALETTE.cyan, 0));
+      ctx.fillStyle = flameGradient;
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 11, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = blink ? 0.35 : 1;
+      ctx.moveTo(8, -5.5);
+      ctx.quadraticCurveTo(8 + flame * 0.6, -2.5, 8 + flame, 0);
+      ctx.quadraticCurveTo(8 + flame * 0.6, 2.5, 8, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
 
-    // Six petals turn slowly; the core and nose stay locked to the aim.
+    // Six petals turn slowly; each is a shaded teardrop with a dark rim
+    // and a pale vein, alternating magenta and rose.
     for (let i = 0; i < 6; i += 1) {
       const angle = this.petalSpin + (i * Math.PI) / 3;
-      const px = Math.cos(angle) * 13;
-      const py = Math.sin(angle) * 13;
-      ctx.fillStyle = i % 2 === 0 ? PALETTE.magenta : PALETTE.rose;
+      const base = i % 2 === 0 ? PALETTE.magenta : PALETTE.rose;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.translate(14.5, 0);
+      ctx.fillStyle = bodyGradient(ctx, base, 13);
+      ctx.strokeStyle = shade(base, -0.55);
+      ctx.lineWidth = 1.7;
       ctx.beginPath();
-      ctx.ellipse(px, py, 11, 6.5, angle, 0, Math.PI * 2);
+      ctx.moveTo(-12.5, 0);
+      ctx.quadraticCurveTo(-2, -9.5, 12.5, 0);
+      ctx.quadraticCurveTo(-2, 9.5, -12.5, 0);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = withAlpha(PALETTE.paper, 0.55);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.quadraticCurveTo(0, -1.8, 9, 0);
+      ctx.stroke();
+      ctx.restore();
     }
+
+    // Cannon nose locked to the aim: a mint barrel with a bright muzzle.
+    ctx.save();
     ctx.rotate(this.aimAngle);
-    ctx.fillStyle = PALETTE.mint;
+    ctx.fillStyle = bodyGradient(ctx, PALETTE.mint, 9);
+    ctx.strokeStyle = shade(PALETTE.mint, -0.5);
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(24, 0);
-    ctx.lineTo(8, -6);
-    ctx.lineTo(8, 6);
+    ctx.moveTo(26, 0);
+    ctx.lineTo(12, -5);
+    ctx.lineTo(6, -7.5);
+    ctx.lineTo(6, 7.5);
+    ctx.lineTo(12, 5);
     ctx.closePath();
     ctx.fill();
-    ctx.rotate(-this.aimAngle);
-    ctx.fillStyle = PALETTE.gold;
-    ctx.beginPath();
-    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = PALETTE.paper;
     ctx.beginPath();
-    ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+    ctx.arc(24.5, 0, 2.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Core: a radial gold orb with a specular kiss of light.
+    const core = ctx.createRadialGradient(-3, -3.5, 1, 0, 0, 10);
+    core.addColorStop(0, PALETTE.paper);
+    core.addColorStop(0.35, PALETTE.gold);
+    core.addColorStop(0.75, PALETTE.amber);
+    core.addColorStop(1, shade(PALETTE.amber, -0.35));
+    ctx.fillStyle = core;
+    ctx.strokeStyle = shade(PALETTE.amber, -0.55);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(-3.2, -3.6, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // The aegis bubble: a bright rim, a faint fill and three rotating
+  // arc segments so the shield reads as energy, not a plain circle.
+  drawShield(ctx, now) {
+    const radius = this.radius + 12;
+    ctx.fillStyle = withAlpha(PALETTE.cyan, 0.07);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(PALETTE.cyan, 0.55 + Math.sin(now * 6) * 0.2);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.cyan;
+    ctx.lineWidth = 3.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i += 1) {
+      const start = now * 1.8 + (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, start, start + 0.9);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
   }
 }

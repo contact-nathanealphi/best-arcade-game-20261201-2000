@@ -75,6 +75,40 @@ export const ENEMY_HITPOINTS = {
 
 export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
+// --- Colour helpers for the painters -------------------------------------
+// Sprites are shaded from their base palette colour at draw time: a
+// lighter crown, a darker belly and a translucent halo all derive from
+// the one hex value, so a kind keeps a single identity colour.
+
+export function hexToRgb(hex) {
+  const value = parseInt(hex.slice(1), 16);
+  return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+}
+
+// amount > 0 lightens toward white, amount < 0 darkens toward the ink.
+export function shade(hex, amount) {
+  const { r, g, b } = hexToRgb(hex);
+  const target = amount >= 0 ? 255 : 8;
+  const t = Math.abs(amount);
+  const mix = (channel) => Math.round(channel + (target - channel) * t);
+  return `rgb(${mix(r)},${mix(g)},${mix(b)})`;
+}
+
+export function withAlpha(hex, alpha) {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+// A vertical body gradient: bright crown, base colour, deep belly. The
+// caller has already translated to the sprite centre.
+export function bodyGradient(ctx, hex, radius) {
+  const gradient = ctx.createLinearGradient(0, -radius, 0, radius);
+  gradient.addColorStop(0, shade(hex, 0.45));
+  gradient.addColorStop(0.45, hex);
+  gradient.addColorStop(1, shade(hex, -0.42));
+  return gradient;
+}
+
 export function distanceBetween(ax, ay, bx, by) {
   const dx = bx - ax;
   const dy = by - ay;

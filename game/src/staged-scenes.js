@@ -123,7 +123,7 @@ function stageBoss(session) {
   session.player.y = 590;
   session.player.spreadUntil = session.now + 6;
   session.boss.x = 660;
-  session.boss.y = 335;
+  session.boss.y = 344;
   session.boss.hp = Math.round(session.boss.maxHp * 0.62);
   session.boss.burstTimer = 99;
   session.boss.summonTimer = 99;
@@ -136,17 +136,17 @@ function stageBoss(session) {
   ];
   for (const [kind, x, y] of cast) session.fleet.spawn(kind, x, y, 1.2);
 
-  seedEnemyRing(session, 660, 335, 128, 20, 130);
-  seedEnemyRing(session, 660, 335, 155, 14, 110);
+  seedEnemyRing(session, 660, 344, 128, 20, 130);
+  seedEnemyRing(session, 660, 344, 155, 14, 110);
   seedBullets(session, 575, 545, -1.25, 5);
   seedBullets(session, 560, 552, -1.25 + 0.16, 4);
   seedBullets(session, 545, 558, -1.25 - 0.16, 4);
 
-  session.particles.burst(660, 335, PALETTE.amber, 20, 240, 3.2);
-  session.particles.popup(660, 228, '+500 RISK', PALETTE.amber, 1);
+  session.particles.burst(660, 344, PALETTE.amber, 20, 240, 3.2);
+  session.particles.popup(660, 237, '+500 RISK', PALETTE.amber, 1);
   session.particles.popup(1010, 196, '+300', PALETTE.gold, 0.9);
 
-  step(session, 12, 660, 335);
+  step(session, 12, 660, 344);
   session.bannerTimer = 0;
   session.player.invulnerable = 0;
   session.boss.burstTimer = 99;
